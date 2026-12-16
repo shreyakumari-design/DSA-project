@@ -1,0 +1,361 @@
+import java.util.*;
+
+public class PublicTransportRoutePlanner {
+
+    static class Edge {
+        String destination, mode;
+        int time, cost;
+
+        Edge(String d, String m, int t, int c) {
+            destination = d;
+            mode = m;
+            time = t;
+            cost = c;
+        }
+    }
+
+    static class Route {
+        List<String> stations = new ArrayList<>();
+        List<Edge> edges = new ArrayList<>();
+        int time = 0, cost = 0;
+
+        void add(Edge e) {
+            edges.add(e);
+            time += e.time;
+            cost += e.cost;
+        }
+
+        int stops() {
+            return edges.size();
+        }
+    }
+
+    static class State {
+        String station;
+        int time;
+
+        State(String s, int t) {
+            station = s;
+            time = t;
+        }
+    }
+
+    static Map<String, List<Edge>> graph = new LinkedHashMap<>();
+
+    static void addStation(String s) {
+        graph.putIfAbsent(s, new ArrayList<>());
+    }
+
+    static void addEdge(String a, String b,
+                        String mode, int time, int cost) {
+        addStation(a);
+        addStation(b);
+
+        graph.get(a).add(new Edge(b, mode, time, cost));
+        graph.get(b).add(new Edge(a, mode, time, cost));
+    }
+
+    static void createGraph() {
+        addEdge("Sector1", "Market", "Bus", 20, 10);
+        addEdge("Sector1", "Station", "Metro", 10, 20);
+        addEdge("Station", "Market", "Metro", 8, 15);
+        addEdge("Market", "Airport", "Bus", 12, 10);
+        addEdge("Station", "Airport", "Bus", 25, 15);
+    }
+
+    static void displayRoute(Route r) {
+        System.out.print(r.stations.get(0));
+
+        for (Edge e : r.edges) {
+            System.out.print(" -(" + e.mode + ")-> "
+                    + e.destination);
+        }
+
+        System.out.println();
+        System.out.println("Stops: " + r.stops());
+        System.out.println("Time: " + r.time + " min");
+        System.out.println("Cost: Rs. " + r.cost);
+    }
+
+    // OPTION 1: DIJKSTRA - FASTEST ROUTE
+
+    static Route dijkstra(String source, String destination) {
+
+        Map<String, Integer> dist = new HashMap<>();
+        Map<String, String> parent = new HashMap<>();
+        Map<String, Edge> parentEdge = new HashMap<>();
+
+        for (String s : graph.keySet())
+            dist.put(s, Integer.MAX_VALUE);
+
+        PriorityQueue<State> pq = new PriorityQueue<>(
+            Comparator.comparingInt(s -> s.time)
+        );
+
+        dist.put(source, 0);
+        pq.add(new State(source, 0));
+
+        while (!pq.isEmpty()) {
+            State current = pq.poll();
+            String u = current.station;
+
+            if (current.time != dist.get(u))
+                continue;
+
+            if (u.equals(destination))
+                break;
+
+            for (Edge e : graph.get(u)) {
+                int newTime = dist.get(u) + e.time;
+
+                if (newTime < dist.get(e.destination)) {
+                    dist.put(e.destination, newTime);
+                    parent.put(e.destination, u);
+                    parentEdge.put(e.destination, e);
+
+                    pq.add(new State(e.destination, newTime));
+                }
+            }
+        }
+
+        if (dist.get(destination) == Integer.MAX_VALUE)
+            return null;
+
+        List<String> path = new ArrayList<>();
+        List<Edge> edges = new ArrayList<>();
+
+        String current = destination;
+        path.add(current);
+
+        while (!current.equals(source)) {
+            edges.add(parentEdge.get(current));
+            current = parent.get(current);
+            path.add(current);
+        }
+
+        Collections.reverse(path);
+        Collections.reverse(edges);
+
+        Route r = new Route();
+        r.stations = path;
+
+        for (Edge e : edges)
+            r.add(e);
+
+        return r;
+    }
+
+    // OPTION 2: BFS - FEWEST STOPS
+
+    static Route bfs(String source, String destination) {
+
+        Queue<String> queue = new LinkedList<>();
+        Set<String> visited = new HashSet<>();
+
+        Map<String, String> parent = new HashMap<>();
+        Map<String, Edge> parentEdge = new HashMap<>();
+
+        queue.add(source);
+        visited.add(source);
+
+        while (!queue.isEmpty()) {
+            String u = queue.poll();
+
+            if (u.equals(destination))
+                break;
+
+            for (Edge e : graph.get(u)) {
+                if (!visited.contains(e.destination)) {
+                    visited.add(e.destination);
+                    parent.put(e.destination, u);
+                    parentEdge.put(e.destination, e);
+                    queue.add(e.destination);
+                }
+            }
+        }
+
+        if (!visited.contains(destination))
+            return null;
+
+        List<String> path = new ArrayList<>();
+        List<Edge> edges = new ArrayList<>();
+
+        String current = destination;
+        path.add(current);
+
+        while (!current.equals(source)) {
+            edges.add(parentEdge.get(current));
+            current = parent.get(current);
+            path.add(current);
+        }
+
+        Collections.reverse(path);
+        Collections.reverse(edges);
+
+        Route r = new Route();
+        r.stations = path;
+
+        for (Edge e : edges)
+            r.add(e);
+
+        return r;
+    }
+
+    // OPTION 3: DFS WITH BACKTRACKING - ALL ROUTES
+
+    static void dfs(String current, String destination,
+                    Set<String> visited, Route route,
+                    List<Route> allRoutes) {
+
+        if (current.equals(destination)) {
+            Route result = new Route();
+            result.stations = new ArrayList<>(route.stations);
+            result.edges = new ArrayList<>(route.edges);
+            result.time = route.time;
+            result.cost = route.cost;
+
+            allRoutes.add(result);
+            return;
+        }
+
+        visited.add(current);
+
+        for (Edge e : graph.get(current)) {
+            if (!visited.contains(e.destination)) {
+
+                route.add(e);
+                route.stations.add(e.destination);
+
+                dfs(e.destination, destination,
+                    visited, route, allRoutes);
+
+                // Backtracking
+                route.stations.remove(route.stations.size() - 1);
+                route.edges.remove(route.edges.size() - 1);
+                route.time -= e.time;
+                route.cost -= e.cost;
+            }
+        }
+
+        visited.remove(current);
+    }
+
+    static void allRoutes(String source, String destination) {
+
+        List<Route> routes = new ArrayList<>();
+        Route r = new Route();
+        r.stations.add(source);
+
+        dfs(source, destination, new HashSet<>(), r, routes);
+
+        routes.sort(
+            Comparator.comparingInt((Route x) -> x.time)
+                      .thenComparingInt(x -> x.cost)
+        );
+
+        if (routes.isEmpty()) {
+            System.out.println("No route available.");
+            return;
+        }
+
+        System.out.println("\n" + routes.size()
+                + " routes found (fastest first):");
+
+        int count = 1;
+
+        for (Route route : routes) {
+            System.out.println("\nRoute " + count++);
+            displayRoute(route);
+        }
+    }
+
+    // MAIN METHOD
+
+    public static void main(String[] args) {
+
+        Scanner sc = new Scanner(System.in);
+        createGraph();
+
+        System.out.println("==================================");
+        System.out.println("   PUBLIC TRANSPORT ROUTE PLANNER");
+        System.out.println("==================================");
+
+        System.out.println("\nAvailable Stations:");
+        for (String s : graph.keySet())
+            System.out.println(s);
+
+        System.out.print("\nEnter Source Station: ");
+        String source = sc.nextLine().trim();
+
+        System.out.print("Enter Destination Station: ");
+        String destination = sc.nextLine().trim();
+
+        if (!graph.containsKey(source)) {
+            System.out.println("Stop " + source + " not found.");
+            sc.close();
+            return;
+        }
+
+        if (!graph.containsKey(destination)) {
+            System.out.println("Stop " + destination + " not found.");
+            sc.close();
+            return;
+        }
+
+        if (source.equals(destination)) {
+            System.out.println("You are already at " + source + ".");
+            System.out.println("Time: 0 min | Cost: Rs. 0");
+            sc.close();
+            return;
+        }
+
+        System.out.println("\nSelect an Option:");
+        System.out.println("1. Fastest Route (Dijkstra)");
+        System.out.println("2. Fewest Stops (BFS)");
+        System.out.println("3. All Possible Routes (DFS)");
+
+        System.out.print("Enter Option: ");
+
+        if (!sc.hasNextInt()) {
+            System.out.println("Invalid option.");
+            sc.close();
+            return;
+        }
+
+        int option = sc.nextInt();
+
+        switch (option) {
+
+            case 1:
+                Route fastest = dijkstra(source, destination);
+
+                if (fastest == null)
+                    System.out.println("No route available.");
+                else {
+                    System.out.println("\nFastest Route:");
+                    displayRoute(fastest);
+                }
+                break;
+
+            case 2:
+                Route fewest = bfs(source, destination);
+
+                if (fewest == null)
+                    System.out.println("No route available.");
+                else {
+                    System.out.println("\nRoute with Fewest Stops:");
+                    displayRoute(fewest);
+                }
+                break;
+
+            case 3:
+                allRoutes(source, destination);
+                break;
+
+            default:
+                System.out.println("Invalid option!");
+        }
+
+        sc.close();
+    }
+}
